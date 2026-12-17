@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mô phỏng đi, chạy và dáng bệnh lý 3D</title>
+<meta name="claude:search" content="Mô phỏng 3D chậm chu kỳ đi và chạy, có cơ chân, cơ lưng và cơ gan chân. Người dùng xoay mô hình, kéo thanh thời gian và nhấn vào cơ để đọc chú thích. Gait cycle simulator.">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#132238;--sub:#526177;--line:#d3dae3;--on:#c2410c;color-scheme:light;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1420;--card:#152133;--ink:#e8eef6;--sub:#9fb0c6;--line:#2a3a52;--on:#fb923c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1420;--card:#152133;--ink:#e8eef6;--sub:#9fb0c6;--line:#2a3a52;--on:#fb923c;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Be Vietnam Pro",system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:16px;display:grid;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+h1,.full{grid-column:1/-1;margin:0}h1{font-size:1.5rem}h2{font-size:1rem;margin:0 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+canvas{width:100%;display:block;background:#0f1b2d;border-radius:8px;touch-action:none;cursor:grab}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--on);color:var(--on);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}input[type=range]{width:100%;accent-color:var(--on)}
+#ph{display:flex;gap:2px;margin-top:10px}#ph button{padding:5px 0;min-width:24px;font-size:11px;overflow:hidden;border-radius:2px}
+#mus{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}#mus button,.mh{display:grid;grid-template-columns:1fr 84px 84px;gap:6px;align-items:center;text-align:left}.mh{font-size:12px;color:var(--sub);font-weight:600;margin-bottom:4px}#mus button span+span,.mh span+span{text-align:right}
+small{color:var(--sub)}a{color:var(--on)}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<h1>Mô phỏng chu kỳ đi, chạy và dáng bệnh lý</h1>
+<section><canvas id="c" width="1400" height="1040" aria-label="Mô hình người đang đi; kéo để xoay, nhấn cơ để xem chú thích"></canvas>
+<div id="ph"></div>
+<input id="t" type="range" min="0" max="99.9" step="0.1" value="0" aria-label="Phần trăm chu kỳ">
+<div class="row"><button data-m="0">Đi</button><button data-m="1">Chạy</button><button id="play">Tạm dừng</button><label>Tốc độ <select id="sp"><option value=".1">0,1×</option><option value=".25" selected>0,25×</option><option value=".5">0,5×</option><option value="1">1×</option></select></label><button data-v="0">Nhìn bên</button><button data-v="0.7">Chéo</button><button data-v="1.5708">Chính diện</button></div>
+<div id="gr" class="row"></div><div id="gd"></div><div id="ang" class="row"></div></section>
+<section><h2 id="pn"></h2><p id="pd"></p><h2>Cơ chân, lưng và bàn chân (so sánh hai bên)</h2><div class="mh"><span></span><span id="h1"></span><span id="h2"></span></div><div id="mus"></div><div id="info" aria-live="polite">Nhấn vào một cơ trên hình hoặc trong danh sách để xem chú thích.</div></section>
+<section class="full" id="game"><h2>Mini game: làm yếu một cơ</h2>
+<small>Chọn một cơ, bên chịu ảnh hưởng và mức yếu. Ảnh hưởng dáng đi áp cho chân đã chọn; cơ thân (dựng sống, đa tách) ảnh hưởng cả hai bên.</small>
+<div class="row"><label>Cơ <select id="gm"></select></label><label>Bên <select id="gs"><option value="0">Chân phải</option><option value="1">Chân trái</option></select></label><button id="gres">Đặt lại</button></div>
+<div class="row" id="gl"></div><div id="gx" style="margin-top:10px"></div></section>
+<section class="full" id="anatS"><h2>Mô hình 3D chi dưới: cơ, xương và tầm vận động</h2>
+<small>Mô hình 3D chân phải. Kéo để xoay, cuộn để phóng to, nhấn một cơ để xem cơ bám vào đâu và động tác khi co. Xương là khối hình đơn giản; hình khối cơ và điểm bám là gần đúng.</small>
+<div class="row" id="grp"></div><div class="row" id="lay"></div><div class="row" id="exb"></div><small id="exn" style="color:var(--sub)"></small><div class="row"><label>Tách cơ <input id="exp" type="range" min="0" max="100" value="0"></label></div>
+<div class="row"><button id="mc" aria-pressed="true">Co đồng tâm</button><button id="me" aria-pressed="false">Co ly tâm</button><button id="mr">Tạm dừng</button><button id="bt">Ẩn xương</button><label>Mức co khi tạm dừng <input id="ac" type="range" min="0" max="100" value="50"></label></div>
+<div class="row" style="align-items:flex-start;gap:14px"><canvas id="anat3" style="width:100%;max-width:600px;height:480px;border-radius:8px;cursor:grab;background:#0f1b2d"></canvas><div style="flex:1;min-width:240px"><div id="jt"></div><div id="ai" style="margin-top:8px"></div><div id="ar" style="margin-top:8px;color:var(--sub)"></div></div></div>
+<div id="rom"></div></section>
+<section class="full" id="aidS"><h2>Mini game: dụng cụ trợ đi</h2>
+<small>Chọn tình huống, rồi chọn dụng cụ. Dáng đi trên hình sẽ đổi theo cả hai lựa chọn. Đây là trò chơi minh họa; dụng cụ và cách tập phải do bác sĩ hoặc KTV PHCN chỉ định.</small>
+<div class="row" id="scn"></div><div class="row" id="aidb"></div><div id="ax" style="margin-top:10px"></div></section>
+<section class="full"><small>Nguồn:<br>[1] <a href="https://phcn-online.com/knowledge/sinh-co-hoc-chuong-7-dang-di-va-phan-tich-dang-di/" target="_blank" rel="noopener">PHCN Online. Sinh cơ học: Dáng đi và phân tích dáng đi</a><br>
+[2] <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4277100" target="_blank" rel="noopener">Kelly và cs., J R Soc Interface 2015</a><br>
+[3] <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6358692" target="_blank" rel="noopener">Farris và cs., PNAS 2019</a><br>
+[4] <a href="https://scilit.com/publications/410712da7420598bda5b833b80a80984" target="_blank" rel="noopener">Thorstensson và cs., 1982: cơ lưng thắt lưng khi đi và chạy</a><br>
+[5] <a href="https://dash.harvard.edu/server/api/core/bitstreams/7312037c-749c-6bd4-e053-0100007fdf3b/content" target="_blank" rel="noopener">Lieberman và cs., J Exp Biol 2006</a><br>
+[6] <a href="https://core.ac.uk/download/357229176.pdf" target="_blank" rel="noopener">Novacheck, Gait &amp; Posture 1998</a><br>
+Mốc % các pha khi đi, góc khớp và mức hoạt hóa (%) là giá trị xấp xỉ để minh họa, không phải số đo. Bài [1] ghi thì tựa khi chạy là 55–50%; mô hình dùng [6] (nhấc ngón trước 50%, khoảng 39%) vì chạy có pha bay. Các dáng bệnh lý (đột quỵ, Parkinson, thất điều, chống đau) mô tả theo [1]; biên độ trong mô hình là minh họa, không phải số đo. Không dùng để chẩn đoán.</small></section>
+</main><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+const PH=[['IC','Chạm gót',0,2,'Gót chạm đất, mở đầu thì tựa và giai đoạn tựa kép. Lực trước–sau lúc này là lực hãm.'],
+['LR','Đáp ứng tải',2,12,'Bàn chân hạ xuống, gối gấp nhẹ có kiểm soát bởi moment duỗi gối. Trọng lượng chuyển sang chân này.'],
+['MSt','Giữa thì tựa',12,31,'Tựa đơn: thân tiến qua bàn chân. Cơ gấp lòng kiểm soát cẳng chân xoay trên bàn chân.'],
+['TSt','Cuối thì tựa',31,50,'Nhấc gót. Cơ gấp háng co ly tâm làm chậm duỗi háng; cơ gấp lòng bắt đầu đẩy tới.'],
+['PS','Tiền đu đưa',50,60,'Tựa kép lần hai: nhấc ngón, trọng lượng chuyển sang chân kia.'],
+['ISw','Đầu thì đu đưa',60,73,'Cơ gấp háng tạo công để khởi đầu đu đưa; gối gấp nhiều để bàn chân hở đất.'],
+['MSw','Giữa thì đu đưa',73,87,'Chân đu đưa chủ yếu như con lắc, ít cần gắng sức cơ.'],
+['TSw','Cuối thì đu đưa',87,100,'Cơ gấp gối co ly tâm làm chậm duỗi gối, chuẩn bị chạm gót.']];
+// [tên, hoạt động khi đi, chú thích, hoạt động khi chạy]; số [n] là nguồn cuối trang
+const M=[['Mông lớn',[[92,100,.35],[0,20,.5]],'Duỗi háng. Khi đi hoạt động thấp; khi chạy tăng mạnh, giúp kiểm soát thân gập ra trước ở bên chân tựa [1][5].',[[82,100,.9],[0,30,1]]],
+['Mông nhỡ',[[0,45,.85]],'Giữ khung chậu khi tựa đơn. Yếu cơ gây dáng đi Trendelenburg [1].',[[90,100,.7],[0,30,1]]],
+['Thắt lưng chậu',[[40,52,.5],[53,75,.95]],'Gấp háng: ly tâm cuối thì tựa, đồng tâm để khởi đầu đu đưa [1].',[[30,75,1]]],
+['Tứ đầu đùi',[[95,100,.5],[0,18,1],[55,68,.3]],'Duỗi gối, kiểm soát gấp gối khi đáp ứng tải [1].',[[90,100,.6],[0,25,1]]],
+['Hamstring',[[80,100,.95],[0,10,.6]],'Gấp gối, duỗi háng; co ly tâm cuối thì đu đưa để hãm cẳng chân [1].',[[72,100,1],[0,15,.8]]],
+['Chày trước',[[0,12,.95],[58,100,.55]],'Gập mu chân, hạ bàn chân có kiểm soát và giữ hở đất. Yếu cơ gây bàn chân rũ [1].',[[0,8,.6],[40,100,.6]]],
+['Tam đầu cẳng chân',[[12,35,.55],[36,55,1]],'Gấp lòng: ly tâm khi cẳng chân tiến tới, rồi đồng tâm để đẩy [1].',[[0,35,1]]],
+['Dựng sống',[[92,100,.6],[0,15,.7],[42,65,.7]],'Hai đợt hoạt động mỗi chu kỳ, bắt đầu ngay trước mỗi lần bàn chân chạm đất, hai bên cùng co. Hạn chế thân dao động quá mức: khi đi chủ yếu ở mặt phẳng trán, khi chạy ở mặt phẳng đứng dọc [4].',[[85,100,.9],[0,15,1],[35,65,1]]],
+['Đa tách (multifidus)',[[90,100,.55],[0,20,.65],[40,70,.65]],'Cơ sâu cạnh cột sống thắt lưng, giữ vững đốt sống; cùng kiểu hai đợt hoạt động mỗi chu kỳ [4].',[[85,100,.85],[0,18,.95],[35,68,.95]]],
+['Giạng ngón cái',[[94,100,.4],[10,30,.35],[32,58,.9]],'Cơ nội tại gan chân. Hoạt động ngay trước chạm đất và mạnh hơn ở nửa sau thì tựa; kéo dài chủ động khi vòm dọc bị nén, rồi ngắn lại khi vòm bật về. Tăng theo tốc độ [2].',[[90,100,.6],[5,39,1]]],
+['Gấp ngón ngắn và vuông gan chân',[[94,100,.4],[10,30,.35],[32,58,.9]],'Điều chỉnh độ cứng bàn chân [2]. Một nghiên cứu sau đó thấy các cơ này đóng góp rất ít cho việc đỡ vòm, nhưng giúp làm cứng phần trước bàn chân để đẩy tới [3].',[[90,100,.6],[5,39,1]]]];
+const PR=[['Hấp thụ','Tựa: hấp thụ lực',0,20,'Từ chạm đất đến đảo pha: gối gấp, cổ chân gập mu, khối tâm hạ thấp [6].'],
+['Đẩy','Tựa: sinh lực đẩy',20,39,'Háng, gối, cổ chân duỗi để đẩy đến khi nhấc ngón (khoảng 39% chu kỳ) [6].'],
+['Bay 1','Pha bay thứ nhất',39,50,'Cả hai chân rời đất. Chạy không có tựa kép [6].'],
+['Đu đưa','Đu đưa, chân kia tựa',50,89,'Gối gấp nhiều, háng đưa ra trước trong khi chân kia chống đỡ.'],
+['Bay 2','Pha bay thứ hai',89,100,'Cả hai chân trên không, chuẩn bị chạm đất [6].']];
+const KR={h:[40,30,12,-5,-10,0,28,48,55,50],k:[35,55,48,30,55,85,105,88,55,30],a:[8,18,18,-5,-25,-12,0,5,8,8]};
+let R=false;
+const K={h:[30,25,15,5,-5,-10,-1,18,29,32,30],k:[5,18,13,7,5,12,40,62,48,15,5],a:[0,-5,2,6,10,5,-18,-10,0,1,0]};
+function ang(n,t){const v=(R?KR:K)[n],i=Math.floor(t/10)%10,u=t/10-Math.floor(t/10),g=j=>v[(j+10)%10],a=g(i-1),b=g(i),d=g(i+1),e=g(i+2);return b+.5*u*(d-a+u*(2*a-5*b+4*d-e+u*(3*(b-d)+e-a)))}
+const act=(i,t)=>Math.max(.06,...M[i][R?3:1].map(([a,b,m])=>m*Math.max(0,Math.min(1,(t-a+4)/4,(b+4-t)/4))));
+let T=0,yaw=.45,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,sel=-1,hits=[],Q=[],last=0;
+const D=Math.PI/180,P=(X,Y,z)=>{const rx=X*Math.cos(yaw)-z*Math.sin(yaw),rz=X*Math.sin(yaw)+z*Math.cos(yaw),k=900/(900-rz);return{x:700+rx*k*2,y:520+(Y+rz*.12)*k*2,z:rz,k:k*2}};
+const go=(p,a,l)=>[p[0]+Math.sin(a)*l,p[1]+Math.cos(a)*l];
+let G=0;
+const GN=['Bình thường','Đột quỵ','Parkinson','Thất điều','Chống đau'];
+const GD=[['Bình thường','Dáng đi chuẩn để so sánh.'],
+['Đột quỵ (liệt nửa người, chân phải)','Theo [1], chân liệt quét vòng ra ngoài để hở đất trong thì đu đưa. Mô phỏng thêm: bàn chân rũ xuống, gối ít gấp, tay cùng bên gập và hầu như không đung đưa. Biên độ là minh họa, không lấy từ nguồn.'],
+['Parkinson','Theo [1], thân cúi về phía trước, bước nhỏ, nhanh, tầm vận động khớp nhỏ hơn. Mô phỏng: thân nghiêng, biên độ háng và gối giảm, tay ít đung đưa, nhịp nhanh hơn. Biên độ là minh họa.'],
+['Thất điều','Theo [1], đi lảo đảo, mất thăng bằng. Mô phỏng: hai chân đứng rộng hơn, thân lắc không đều, biên độ háng dao động. Biên độ là minh họa.'],
+['Chống đau (chân phải)','Theo [1], bệnh nhân rút ngắn thì tựa bên đau và nhanh chóng chuyển trọng lượng sang chân kia. Mô phỏng: thì tựa chân phải ngắn lại, gối ít gấp khi tựa, thân nghiêng về bên đau. Biên độ là minh họa.']];
+const warp=t=>G===4?(t<60?t*.75:45+(t-60)*55/40):t;
+function leg(n,tr){
+ const tt=(G===4&&n===0)?warp(tr):tr;
+ let h=ang('h',tt),k=ang('k',tt),a=ang('a',tt);
+ if(G===2){h*=.6;k*=.7}
+ if(G===3)h+=7*Math.sin(T*.31+n*2);
+ if(G===1&&n===0&&tt>=55){k*=.25;a-=18}
+ if(G===4&&n===0&&tt<45)k*=.6;
+ if(n===WS){const w=i=>1-WK[i],Rg=(a1,b1)=>tt>=a1&&tt<=b1;
+  if(Rg(0,30))h+=10*w(0);
+  if(Rg(55,100))h-=18*w(2);
+  if(Rg(0,20))k+=15*w(3);
+  if(Rg(80,100))k+=15*w(4);
+  if(Rg(0,12)||Rg(58,100))a-=25*w(5);
+  if(Rg(30,55))a+=12*w(6);
+  a+=4*(w(9)+w(10));
+ }
+ if(COND===1&&n===WS&&tt<60){k+=40;h+=8}
+ if(COND===3&&n===WS){k+=(tt<40?8:0);h*=.9}
+ if(COND===2){h*=.5;k=Math.min(k,6)}
+ const hr=h*D,s=hr-k*D,f=s+a*D,K_=go([0,0],hr,112),A=go(K_,s,108),F=[Math.cos(f),-Math.sin(f)],at=(u,v)=>[A[0]+F[0]*u-F[1]*v,A[1]+F[1]*u+F[0]*v];
+ return{h:hr,K:K_,A:A,heel:at(-14,16),toe:at(48,16),t:tt};
+}
+function gy(tr,n){const g=leg(n,tr);return 215-Math.max(g.heel[1],g.toe[1])}
+function height(){
+ const base=Math.min(gy(T,0),gy((T+50)%100,1));
+ if(!R)return base;
+ const fl=(T>=39&&T<50)?39:(T>=89?89:-1);
+ return fl<0?base:base-22*Math.sin(Math.PI*((T-fl+100)%100)/11);
+}
+function draw(){
+ const gt=gameTrunk(),tx0=R?22:4,lean=(G===2?30:0)+gt.l+(AID===4?10:0),zs=(G===3?14*Math.sin(T*.3+1):G===4?12:0)+gt.z,wid=G===3?40:30,py=height(),top=[tx0+lean,py-145];
+ x.globalAlpha=1;x.clearRect(0,0,1400,1040);x.lineWidth=2;x.strokeStyle='#2b4161';
+ for(let i=0;i<9;i++){const o=(i*60-T*(R?9.6:4.8)%60)-240,a=P(o,218,-90),b=P(o,218,90);x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}
+ Q=[];hits=[];
+ [0,1].forEach(n=>{SIDE=n;
+  const raw=n?(T+50)%100:T,L=leg(n,raw),al=n?.45:1,lt=((G===1&&n===0&&L.t>=60)?40*Math.sin(Math.PI*(L.t-60)/40):0)+(COND===2?26*Math.sin(Math.PI*L.t/100):0),z0=n?-wid:wid,lf=y=>Math.max(0,Math.min(1,y/200));
+  const q=(p,dx=0,dz=0)=>P(p[0]+dx,p[1]+py,z0+dz+lt*lf(p[1])),hip=q([0,0]),kn=q(L.K),an=q(L.A),mix=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u],O=[0,0];
+  line(hip,kn,9,'#d8dee8',al);line(kn,an,8,'#d8dee8',al);line(an,q(L.toe),8,'#d8dee8',al);line(an,q(L.heel),8,'#d8dee8',al);
+  belly(q([-8,-34],0),q(mix(O,L.K,.32),-12),19,0,L.t,al);
+  belly(q([0,-40],0,n?-10:10),q([0,14],0,n?-12:12),13,1,L.t,al);
+  belly(q([4,-42]),q(mix(O,L.K,.28),12),10,2,L.t,al);
+  belly(q(mix(O,L.K,.14),15),q(L.K,9),18,3,L.t,al);
+  belly(q(mix(O,L.K,.18),-15),q(mix(L.K,L.A,.08),-9),15,4,L.t,al);
+  belly(q(mix(L.K,L.A,.08),9),q(mix(L.K,L.A,.85),6),9,5,L.t,al);
+  belly(q(L.K,-9),q(mix(L.K,L.A,.8),-7),18,6,L.t,al);
+  belly(P(-13,py-30,n?-11:11),P(top[0]-14,py-138,n?-13:13),9,7,L.t,al);
+  belly(P(-16,py-18,n?-4:4),P(top[0]*.4-15,py-82,n?-5:5),7,8,L.t,al);
+  const in_=n?7:-7;
+  belly(q(mix(L.heel,L.toe,.05),0,in_),q(mix(L.heel,L.toe,.8),0,in_),6,9,L.t,al);
+  belly(q(mix(L.heel,L.toe,.2),0,-in_),q(mix(L.heel,L.toe,.72),0,-in_),6,10,L.t,al);
+  [hip,kn,an].forEach(p=>dot(p,5,n?'#64748b':'#fde68a'));
+  let sw=-L.h*.8+5*D;if(G===2)sw*=.35;if(G===1&&n===0)sw=.25;if(AID===4)sw=1.25;
+  const sh=P(top[0],top[1],zs+z0*1.5),el=go(top,sw,70),hd=go(el,sw+(R?1.5:.4),62),e3=P(el[0],el[1],zs+z0*1.6);
+  line(sh,e3,9,'#94a3b8',al);HM[n]=[hd[0],hd[1],zs+z0*1.6];line(e3,P(HM[n][0],HM[n][1],HM[n][2]),7,'#94a3b8',al);
+ });
+ drawAids(py,top,zs,wid);line(P(0,py-30,-30),P(0,py-30,30),22,'#aab6c8');
+ line(P(0,py-35,zs*.4),P(top[0],top[1],zs),24,'#94a3b8');
+ line(P(top[0],top[1],zs-45),P(top[0],top[1],zs+45),14,'#94a3b8');
+ dot(P(top[0]*1.25,py-188,zs),24,'#cbd5e1');
+ Q.sort((a,b)=>a[0]-b[0]).forEach(q=>q[1]());
+ x.globalAlpha=1;x.fillStyle='#e8eef6';x.font='600 30px "Be Vietnam Pro",sans-serif';
+ x.fillText(Math.floor(T)+'% chu kỳ, chân phải '+(T<(R?39:60)?'thì tựa':'thì đu đưa')+(G?' · '+GN[G]:''),30,50);
+}
+function line(a,b,w,col,al=1){Q.push([(a.z+b.z)/2,()=>{x.globalAlpha=al;x.lineCap='round';x.strokeStyle=col;x.lineWidth=w*a.k;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}])}
+function dot(p,r,col){Q.push([p.z+9,()=>{x.globalAlpha=1;x.fillStyle=col;x.beginPath();x.arc(p.x,p.y,r*p.k,0,7);x.fill()}])}
+function belly(a,b,w,i,t,al){const v=ap(i,SIDE,t),wf=(SIDE===WS||i>=7)?WK[i]:1;Q.push([(a.z+b.z)/2+4,()=>{const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1,n=w*a.k*(1+v*.35)*(.55+.45*wf),nx=-dy/L*n,ny=dx/L*n,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,p=new Path2D();p.moveTo(a.x,a.y);p.quadraticCurveTo(mx+nx,my+ny,b.x,b.y);p.quadraticCurveTo(mx-nx,my-ny,a.x,a.y);x.globalAlpha=al;x.fillStyle=`hsl(${215-205*v} ${45+45*v}% ${48+8*v}%)`;x.fill(p);if(sel===i){x.strokeStyle='#fff';x.lineWidth=4;x.stroke(p)}hits.push([p,i])}])}
+let COND=0,AID=0,SCN=-1,AIDCH=false,HM=[];
+const AIDN=['Không dụng cụ','Gậy','1 nạng','2 nạng','Khung tập đi'];
+const SC=[
+{n:'Gãy chân phải (không được chịu tải chân gãy)',c:1,f:[5,25,35,92,70],r:['Không dụng cụ: cấm tải chân gãy nên bước một chân dễ mất thăng bằng và không an toàn.','Gậy chỉ đỡ một phần, không đủ khi phải nhấc hẳn chân gãy khỏi đất.','Một nạng không đủ nâng đỡ khi cấm chịu tải; dễ mất thăng bằng.','Hai nạng cho phép đi khi không chịu tải chân gãy; phù hợp nhất nếu bác sĩ cho phép.','Khung đỡ ổn định nhưng chậm, khó lên xuống bậc thang khi cấm tải.']},
+{n:'Yếu nhẹ chân phải (ví dụ sau đau khớp hoặc đột quỵ nhẹ)',c:3,f:[45,85,70,60,40],r:['Không dụng cụ: chân yếu làm dáng đi lệch, thiếu điểm tựa khi đứng một chân.','Gậy cầm ở tay đối diện (tay trái) tăng đáy đỡ bên yếu, đủ cho tình huống này.','Một nạng cũng đỡ được nhưng cần tay mạnh và dễ quá tải.','Hai nạng đi chậm và tốn sức tay; không cần thiết khi yếu nhẹ.','Khung đỡ vượt quá nhu cầu; đi chậm và hạn chế di chuyển.']},
+{n:'Liệt hai chân (tổn thương tủy sống)',c:2,f:[0,5,5,20,75],r:['Không dụng cụ: không đứng vững khi không có điểm đỡ; nguy cơ té cao.','Gậy không đỡ được hai chân liệt.','Một nạng không đủ đỡ hai chân liệt.','Đi bằng hai nạng đòi hỏi tay và thân rất khỏe; thường cần nẹp chân và tập với KTV.','Khung tập đi đỡ thân và hai tay; thường đi cùng nẹp chi dưới theo chỉ định của bác sĩ.']}];
+function drawAids(py,top,zs,wid){
+ if(!AID)return;
+ const gnd=215,col='#e2c08d',zO=n=>zs+(n?-wid:wid);
+ const crutch=n=>{const a0=P(top[0]+2,top[1]+14,zO(n)*1.1),g0=P(top[0]+50,gnd,zO(n)*1.2+(n?-8:8));line(a0,g0,6,col,1)};
+ const cane=n=>{const h=HM[n];line(P(h[0],h[1],h[2]),P(h[0]+8,gnd,h[2]),6,col,1)};
+ if(AID===1)cane(1-WS);
+ if(AID===2)crutch(1-WS);
+ if(AID===3){crutch(0);crutch(1)}
+ if(AID===4){const xw=top[0]+78;for(const s2 of [-52,52]){line(P(xw,gnd,s2),P(xw,py-120,s2),6,col,1);line(P(xw-40,gnd,s2),P(xw-40,py-120,s2),6,col,1);line(P(xw-40,py-120,s2),P(xw,py-120,s2),6,col,1)}line(P(xw,py-120,-52),P(xw,py-120,52),6,col,1)}
+}
+function aidRender(){
+ [...$('scn').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===SCN+1));
+ [...$('aidb').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===AID));
+ if(SCN<0){$('ax').innerHTML='Chọn một tình huống để dáng đi trên hình thay đổi theo.';return}
+ const s=SC[SCN];
+ if(!AIDCH){$('ax').innerHTML='<b>'+s.n+'</b><br>Hình đang hiển thị ảnh hưởng của tình huống. Chọn một dụng cụ để đánh giá.';return}
+ const f=s.f[AID],lab=f>=80?'phù hợp':f>=50?'chấp nhận có điều kiện':'chưa phù hợp';
+ $('ax').innerHTML='<b>'+s.n+' · '+AIDN[AID]+'</b><br>'+s.r[AID]+'<br><small>Mức phù hợp trong mô phỏng: '+f+'/100, '+lab+'. Điểm và nhận xét là giả định minh họa, không thay thế đánh giá của bác sĩ hoặc KTV PHCN.</small>'}
+function initAid(){
+ const mkb=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;return b};
+ const sb=$('scn');
+ sb.append(mkb('Bình thường',()=>{SCN=-1;COND=0;AID=0;AIDCH=false;aidRender()}));
+ SC.forEach((s,i)=>sb.append(mkb(s.n.split(' (')[0],()=>{SCN=i;COND=s.c;AIDCH=false;aidRender()})));
+ const ab=$('aidb');AIDN.forEach((t,j)=>ab.append(mkb(t,()=>{AID=j;AIDCH=true;aidRender()})));
+ aidRender();
+}
+const ROM={flex:[-15,125],abd:[-20,45],rot:[-45,45],knee:[0,140],ank:[-20,50]};
+const JLBL={flex:'Háng gập (+) / duỗi (−)',abd:'Háng dạng (+) / khép (−)',rot:'Háng xoay trong (+) / xoay ngoài (−)',knee:'Gối gập (+)',ank:'Cổ chân gập lòng (+) / gập mu (−)'};
+const JACT={flex:['gấp háng','duỗi háng'],abd:['dạng háng','khép háng'],rot:['xoay trong háng','xoay ngoài háng'],knee:['gấp gối','duỗi gối'],ank:['gập lòng bàn chân','gập mu chân']};
+const GRPS=[['hip','Chậu-hông'],['thigh','Đùi'],['leg','Cẳng chân'],['foot','Bàn chân'],['all','Tất cả']];
+// Toạ độ điểm bám (cm) trong hệ của từng đoạn: P = chậu, T = đùi (gốc tại khớp háng), S = cẳng chân (gốc tại khớp gối), F = bàn chân (gốc tại khớp cổ chân). x: ngoài (+), y: dọc xuống (−), z: trước (+).
+const MUS=[
+{v:'Cơ mông lớn',e:'Gluteus maximus',g:'hip',w:9,path:[['P',5,8,-12],['T',3,-14,-6]],a:[['flex',-15]],st:{flex:20},ob:'Xương chậu, mặt sau (cánh chậu và xương cùng)',ib:'Xương đùi: ụ mông (mặt sau) và dải chậu chày'},
+{v:'Cơ mông nhỡ',e:'Gluteus medius',g:'hip',w:7,path:[['P',12,4,0],['T',8,-6,0]],a:[['abd',20]],ob:'Cánh chậu, mặt ngoài',ib:'Mấu chuyển lớn xương đùi'},
+{v:'Cơ mông bé',e:'Gluteus minimus',g:'hip',w:5,path:[['P',11,-2,4],['T',7,-6,3]],a:[['abd',20]],ob:'Cánh chậu, mặt ngoài (dưới cơ mông nhỡ)',ib:'Mấu chuyển lớn xương đùi (mặt trước)'},
+{v:'Cơ căng mạc đùi',e:'Tensor fasciae latae',g:'hip',w:6,path:[['P',8,5,6],['T',9,-22,4],['S',7,-6,0]],a:[['flex',15],['abd',10]],ob:'Gai chậu trước trên',ib:'Dải chậu chày, đến củ Gerdy (xương chày)'},
+{v:'Cơ chậu-thắt lưng',e:'Iliopsoas',g:'hip',w:7,path:[['P',3,2,2],['P',4,-7,3],['T',-2,-9,-5]],a:[['flex',25]],ob:'Hố chậu và thân đốt sống thắt lưng',ib:'Mấu chuyển bé xương đùi'},
+{v:'Cơ lược',e:'Pectineus',g:'hip',w:4,path:[['P',4,-8,6],['T',-2,-10,2]],a:[['flex',10],['abd',-10]],ob:'Xương mu',ib:'Đường lược xương đùi'},
+{v:'Cơ khép dài',e:'Adductor longus',g:'hip',w:6,path:[['P',4,-8,6],['T',-2,-20,-1]],a:[['flex',10],['abd',-15]],ob:'Xương mu',ib:'Môi trong xương đùi (đường ráp)'},
+{v:'Cơ khép ngắn',e:'Adductor brevis',g:'hip',w:5,path:[['P',4,-8,5],['T',-2,-14,-1]],a:[['abd',-12]],ob:'Xương mu',ib:'Môi trong xương đùi'},
+{v:'Cơ khép lớn',e:'Adductor magnus',g:'hip',w:9,path:[['P',6,-8,-6],['T',-4,-22,-8],['T',-3,-36,-3]],a:[['flex',-10],['abd',-15]],ob:'Ụ ngồi và nhánh ngồi mu',ib:'Môi trong xương đùi và mấu khép'},
+{v:'Cơ hình lê',e:'Piriformis',g:'hip',w:5,path:[['P',2,2,-12],['T',7,-2,-8]],a:[['rot',-20]],ob:'Mặt trước xương cùng',ib:'Mấu chuyển lớn (mặt trên trong)'},
+{v:'Cơ bịt trong',e:'Obturator internus',g:'hip',w:5,path:[['P',4,-6,0],['P',8,-6,-6],['T',7,-4,-6]],a:[['rot',-15]],ob:'Mặt trong xương chậu quanh lỗ bịt',ib:'Hố mấu chuyển lớn'},
+{v:'Cơ sinh đôi',e:'Gemelli',g:'hip',w:3,path:[['P',6,-8,-6],['T',7,-5,-8]],a:[['rot',-10]],ob:'Ụ ngồi',ib:'Hố mấu chuyển lớn'},
+{v:'Cơ vuông đùi',e:'Quadratus femoris',g:'hip',w:4,path:[['P',6,-8,-6],['T',3,-12,-6]],a:[['rot',-15]],ob:'Ụ ngồi',ib:'Gờ liên mấu chuyển (mặt sau)'},
+{v:'Cơ may',e:'Sartorius',g:'thigh',w:4,path:[['P',8,5,4],['T',1,-18,4],['S',-4,-8,2]],a:[['flex',12],['knee',25]],ob:'Gai chậu trước trên',ib:'Mặt trong đầu trên xương chày (ổ ngỗng)'},
+{v:'Cơ thon',e:'Gracilis',g:'thigh',w:4,path:[['P',4,-8,6],['T',-6,-20,2],['S',-4,-8,1]],a:[['abd',-10],['knee',25]],ob:'Xương mu',ib:'Mặt trong đầu trên xương chày (ổ ngỗng)'},
+{v:'Cơ thẳng đùi',e:'Rectus femoris',g:'thigh',w:6,path:[['P',7,-2,4],['T',1,-20,4],['S',1,-1,7],['S',0,-4,5]],a:[['flex',15],['knee',-60]],st:{knee:60},ob:'Gai chậu trước dưới và trên ổ cối',ib:'Củ chày, qua gân bánh chè'},
+{v:'Cơ rộng ngoài',e:'Vastus lateralis',g:'thigh',w:9,path:[['T',7,-24,0],['S',2,-1,7],['S',3,-4,4]],a:[['knee',-50]],st:{knee:60},ob:'Thân xương đùi (mặt ngoài)',ib:'Bánh chè, đến củ chày'},
+{v:'Cơ rộng trong',e:'Vastus medialis',g:'thigh',w:7,path:[['T',-6,-24,0],['S',-1,-1,7],['S',0,-4,5]],a:[['knee',-50]],st:{knee:60},ob:'Thân xương đùi (mặt trong)',ib:'Bánh chè, đến củ chày'},
+{v:'Cơ rộng giữa',e:'Vastus intermedius',g:'thigh',w:7,path:[['T',0,-22,4],['S',0,-1,7],['S',0,-4,5]],a:[['knee',-50]],st:{knee:60},ob:'Thân xương đùi (mặt trước)',ib:'Bánh chè, đến củ chày'},
+{v:'Cơ nhị đầu đùi (đầu dài)',e:'Biceps femoris (long head)',g:'thigh',w:6,path:[['P',6,-8,-6],['T',4,-22,-8],['S',7,-4,-4]],a:[['flex',-15],['knee',50]],st:{flex:20},ob:'Ụ ngồi (xương ngồi)',ib:'Đầu xương mác'},
+{v:'Cơ nhị đầu đùi (đầu ngắn)',e:'Biceps femoris (short head)',g:'thigh',w:5,path:[['T',6,-22,-6],['S',7,-4,-4]],a:[['knee',50]],st:{knee:40},ob:'Môi ngoài xương đùi',ib:'Đầu xương mác'},
+{v:'Cơ bán gân',e:'Semitendinosus',g:'thigh',w:6,path:[['P',6,-8,-6],['T',-5,-20,-9],['S',-4,-8,1]],a:[['flex',-15],['knee',50]],st:{flex:20},ob:'Ụ ngồi (xương ngồi)',ib:'Mặt trong đầu trên xương chày (ổ ngỗng)'},
+{v:'Cơ bán màng',e:'Semimembranosus',g:'thigh',w:6,path:[['P',6,-8,-6],['T',-4,-20,-9],['S',-2,-6,-4]],a:[['flex',-15],['knee',50]],st:{flex:20},ob:'Ụ ngồi (xương ngồi)',ib:'Lồi cầu sau trong xương chày'},
+{v:'Cơ bụng chân (đầu trong)',e:'Gastrocnemius (medial head)',g:'leg',w:7,path:[['T',-4,-40,-4],['S',-2,-24,-9],['F',0,-2,-8]],a:[['knee',25],['ank',30]],ob:'Lồi cầu trong xương đùi (mặt sau)',ib:'Xương gót, qua gân Achilles'},
+{v:'Cơ bụng chân (đầu ngoài)',e:'Gastrocnemius (lateral head)',g:'leg',w:7,path:[['T',6,-40,-3],['S',3,-22,-9],['F',0,-2,-8]],a:[['knee',25],['ank',30]],ob:'Lồi cầu ngoài xương đùi (mặt sau)',ib:'Xương gót, qua gân Achilles'},
+{v:'Cơ dép',e:'Soleus',g:'leg',w:9,path:[['S',-1,-8,-6],['S',0,-18,-8],['F',0,-2,-8]],a:[['ank',30]],ob:'Đầu trên xương chày và xương mác (mặt sau)',ib:'Xương gót, qua gân Achilles'},
+{v:'Cơ khoeo',e:'Popliteus',g:'leg',w:3,path:[['T',6,-40,-3],['S',-2,-6,-3]],a:[],ob:'Lồi cầu ngoài xương đùi (mặt sau)',ib:'Mặt sau xương chày phía trên đường cơ dép'},
+{v:'Cơ chày sau',e:'Tibialis posterior',g:'leg',w:5,path:[['S',-2,-16,-5],['S',-1,-30,-5],['F',0,-1,-7],['F',-3,0,3]],a:[['ank',25]],ob:'Xương chày và xương mác (mặt sau)',ib:'Xương thuyền và xương chêm (mặt trong bàn chân)'},
+{v:'Cơ gấp ngón dài',e:'Flexor digitorum longus',g:'leg',w:4,path:[['S',-2,-16,-5],['S',-1,-30,-4],['F',0,-1,-7],['F',-1,-2,4],['F',0,-1,16]],a:[['ank',25]],ob:'Xương chày (mặt sau)',ib:'Đốt xa 4 ngón chân'},
+{v:'Cơ gấp ngón cái dài',e:'Flexor hallucis longus',g:'leg',w:4,path:[['S',5,-18,-6],['F',0,-2,-7],['F',-2,-2,12]],a:[['ank',25]],ob:'Xương mác (mặt sau)',ib:'Đốt xa ngón cái'},
+{v:'Cơ mác dài',e:'Fibularis longus',g:'leg',w:5,path:[['S',7,-10,-2],['S',6,-30,-2],['F',4,-1,-6],['F',4,-3,0],['F',-3,-2,8]],a:[['ank',20]],ob:'Đầu trên xương mác',ib:'Đế xương bàn chân 1 (mặt gan)'},
+{v:'Cơ mác ngắn',e:'Fibularis brevis',g:'leg',w:4,path:[['S',7,-24,-1],['S',6,-34,0],['F',5,-1,-6],['F',6,-1,6]],a:[['ank',15]],ob:'Thân xương mác (nửa dưới)',ib:'Đế xương bàn chân 5'},
+{v:'Cơ chày trước',e:'Tibialis anterior',g:'leg',w:6,path:[['S',2,-8,4],['S',1,-22,4],['F',-3,2,8]],a:[['ank',-20]],ob:'Lồi cầu ngoài và thân xương chày',ib:'Xương chêm trong và đế xương bàn chân 1 (mặt lưng)'},
+{v:'Cơ duỗi ngón dài',e:'Extensor digitorum longus',g:'leg',w:4,path:[['S',6,-10,3],['S',5,-28,2],['F',0,2,6],['F',0,-1,16]],a:[['ank',-15]],ob:'Lồi cầu ngoài xương chày và xương mác',ib:'Đốt giữa và đốt xa 4 ngón chân'},
+{v:'Cơ duỗi ngón cái dài',e:'Extensor hallucis longus',g:'leg',w:3,path:[['S',5,-24,3],['F',-2,2,6],['F',-3,1,13]],a:[['ank',-10]],ob:'Mặt trước xương mác',ib:'Đốt xa ngón cái'},
+{v:'Cơ dạng ngón cái',e:'Abductor hallucis',g:'foot',w:3,path:[['F',-2,-3,-2],['F',-3,-2,12]],a:[],ob:'Xương gót',ib:'Đốt gần ngón cái'},
+{v:'Cơ gấp ngón ngắn',e:'Flexor digitorum brevis',g:'foot',w:3,path:[['F',-1,-4,-3],['F',0,-2,12]],a:[],ob:'Xương gót',ib:'Đốt giữa 4 ngón chân'},
+{v:'Cơ dạng ngón út',e:'Abductor digiti minimi',g:'foot',w:3,path:[['F',2,-3,-3],['F',6,-1,14]],a:[],ob:'Xương gót',ib:'Đốt gần ngón út'},
+{v:'Cơ vuông gan chân',e:'Quadratus plantae',g:'foot',w:3,path:[['F',0,-4,-3],['F',-1,-3,8]],a:[],ob:'Xương gót',ib:'Gân gấp ngón dài'},
+{v:'Cơ duỗi ngón ngắn',e:'Extensor digitorum brevis',g:'foot',w:3,path:[['F',-1,2,-3],['F',0,0,14]],a:[],ob:'Xương gót (mặt lưng)',ib:'Gân duỗi ngón chân'}];
+const SUPER=['Gluteus maximus','Tensor fasciae latae','Sartorius','Gracilis','Rectus femoris','Vastus lateralis','Vastus medialis','Biceps femoris (long head)','Biceps femoris (short head)','Semitendinosus','Semimembranosus','Gastrocnemius (medial head)','Gastrocnemius (lateral head)','Soleus','Fibularis longus','Fibularis brevis','Tibialis anterior','Extensor digitorum longus','Abductor hallucis','Flexor digitorum brevis','Abductor digiti minimi','Extensor digitorum brevis'];
+MUS.forEach(m=>{m.L=SUPER.includes(m.e)?'n':'s'});
+let LAYF='all',EXP=0;
+const EXS=[
+{n:'Gập gối (squat)',dur:3200,k:[{flex:0,abd:0,rot:0,knee:0,ank:0},{flex:55,abd:0,rot:0,knee:95,ank:20}]},
+{n:'Đẩy chân (leg press)',dur:3000,k:[{flex:60,abd:0,rot:0,knee:90,ank:10},{flex:0,abd:0,rot:0,knee:0,ank:0}]},
+{n:'Gấp hông (RDL)',dur:3200,k:[{flex:0,abd:0,rot:0,knee:15,ank:0},{flex:85,abd:0,rot:0,knee:20,ank:0}]},
+{n:'Nhón gót (calf raise)',dur:2000,k:[{flex:0,abd:0,rot:0,knee:0,ank:0},{flex:0,abd:0,rot:0,knee:0,ank:45}]},
+{n:'Dạng háng (abduction)',dur:2600,k:[{flex:0,abd:0,rot:0,knee:0,ank:0},{flex:0,abd:30,rot:0,knee:0,ank:0}]}];
+let EXSEL=-1,EXPOSE=null,NEUT=[];
+function exPose(ex,t){const q=(t%ex.dur)/ex.dur,sm=(1-Math.cos(2*Math.PI*q))/2,a=ex.k[0],b=ex.k[1],o={};for(const j of Object.keys(ROM)){o[j]=Math.max(ROM[j][0],Math.min(ROM[j][1],a[j]+(b[j]-a[j])*sm))}return o}
+function plOf(m){const pts=m.path.map(wp);let L=0;for(let k=1;k<pts.length;k++)L+=pts[k].distanceTo(pts[k-1]);return L}
+function actOf(m,pose){let a=0;for(const [j,amp] of m.a){a=Math.max(a,pose[j]/amp)}return Math.max(0,Math.min(1,a))}
+function colOf(i,sel){if(!EXPOSE)return sel?0xf0685a:0xa33f38;const m=MUS[i],a=actOf(m,EXPOSE),st=Math.min(1,Math.max(0,(plOf(m)/NEUT[i]-1)*10)),base=new THREE.Color(0xa33f38);if(a>.12)return base.lerp(new THREE.Color(0xff3b2f),a);if(st>.08)return base.lerp(new THREE.Color(0x3b7dff),st);return base}
+let RN,ASC,CAM,ROOT,HIPG,KNEEG,ANKG,RC,MESH=[],BONES=[],SEL=-1,BASE={flex:0,abd:0,rot:0,knee:0,ank:0},MANC=.5,RUNA=true,MODEA=0,SHR=0,CTH=.5,CPH=.25,CRAD=150,ATO=null,GRP='all',ADRG=null;
+const TGT=[0,-22,0];
+function wp(q){const g=q[0]==='P'?ROOT:q[0]==='T'?HIPG:q[0]==='S'?KNEEG:ANKG;return g.localToWorld(new THREE.Vector3(q[1],q[2],q[3]))}
+function applyPose(p){HIPG.rotation.set(-p.flex*D,-p.rot*D,p.abd*D,'XYZ');KNEEG.rotation.set(p.knee*D,0,0);ANKG.rotation.set(p.ank*D,0,0);ASC.updateMatrixWorld(true)}
+function chordOf(m){return wp(m.path[0]).distanceTo(wp(m.path[m.path.length-1]))}
+function disp(c){if(EXPOSE)return{...EXPOSE};const m=SEL>=0?MUS[SEL]:null,d={...BASE};if(m)for(const [j,amp] of m.a)d[j]=Math.max(ROM[j][0],Math.min(ROM[j][1],BASE[j]+(MODEA?-1:1)*c*amp));return d}
+function tubeGeo(pts,rf,segs=24,rad=8){
+ const cur=new THREE.CatmullRomCurve3(pts,false,'centripetal'),P2=cur.getSpacedPoints(segs),pos=[],idx=[];
+ for(let i=0;i<=segs;i++){const u=i/segs,p=P2[i],t=cur.getTangentAt(u).normalize(),ref=Math.abs(t.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0),n1=new THREE.Vector3().crossVectors(t,ref).normalize(),n2=new THREE.Vector3().crossVectors(t,n1).normalize(),r=rf(u);
+  for(let j=0;j<rad;j++){const a=j/rad*Math.PI*2,q=p.clone().addScaledVector(n1,Math.cos(a)*r).addScaledVector(n2,Math.sin(a)*r);pos.push(q.x,q.y,q.z)}}
+ for(let i=0;i<segs;i++)for(let j=0;j<rad;j++){const a=i*rad+j,b=i*rad+(j+1)%rad,c=(i+1)*rad+j,d=(i+1)*rad+(j+1)%rad;idx.push(a,c,b,b,c,d)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g}
+function buildModel(){
+ const bone=new THREE.MeshStandardMaterial({color:0xece4cc,roughness:.7});
+ ROOT=new THREE.Group();ASC.add(ROOT);
+ const pel=new THREE.Mesh(new THREE.SphereGeometry(10,24,16),bone);pel.scale.set(1.9,1.1,1);ROOT.add(pel);
+ HIPG=new THREE.Group();HIPG.position.set(9,-3,0);ROOT.add(HIPG);
+ const hb=new THREE.Mesh(new THREE.SphereGeometry(4.5,20,14),bone);HIPG.add(hb);
+ const fem=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.9,40,20),bone);fem.position.set(0,-20,0);HIPG.add(fem);
+ KNEEG=new THREE.Group();KNEEG.position.set(0,-40,0);HIPG.add(KNEEG);
+ const tib=new THREE.Mesh(new THREE.CylinderGeometry(2,2.2,38,20),bone);tib.position.set(0,-19,0);KNEEG.add(tib);
+ const fib=new THREE.Mesh(new THREE.CylinderGeometry(.9,1,36,12),bone);fib.position.set(6,-18,-1);KNEEG.add(fib);
+ const pat=new THREE.Mesh(new THREE.SphereGeometry(2.5,14,10),bone);pat.position.set(0,-1,3);KNEEG.add(pat);
+ ANKG=new THREE.Group();ANKG.position.set(0,-38,0);KNEEG.add(ANKG);
+ const foot=new THREE.Mesh(new THREE.BoxGeometry(6,4,22),bone);foot.position.set(0,-2,6);ANKG.add(foot);
+ const heel=new THREE.Mesh(new THREE.BoxGeometry(5,4,6),bone);heel.position.set(0,-2,-4);ANKG.add(heel);
+ BONES=[pel,hb,fem,tib,fib,pat,foot,heel];
+ MUS.forEach((m,i)=>{const mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:0xa33f38,roughness:.5}));mesh.userData.i=i;ROOT.add(mesh);MESH.push(mesh)});
+}
+function axisOf(f){return f==='P'?wp(['P',0,0,0]):f==='T'?wp(['T',0,-20,0]):f==='S'?wp(['S',0,-19,0]):wp(['F',0,-2,6])}
+function ptsOf(m){const n=m.path.length;return m.path.map((q,k)=>{const p=wp(q);if(EXP>0&&k>0&&k<n-1){const ax=axisOf(q[0]);p.addScaledVector(new THREE.Vector3(p.x-ax.x,0,p.z-ax.z),EXP/100*.9)}return p})}
+function render(c){
+ const d=disp(c);
+ applyPose(BASE);const c0=SEL>=0?chordOf(MUS[SEL]):0;
+ applyPose(d);const cn=SEL>=0?chordOf(MUS[SEL]):0;
+ SHR=(SEL>=0&&c0>0)?1-cn/c0:0;
+ MUS.forEach((m,i)=>{const sel=i===SEL,geo=tubeGeo(ptsOf(m),u=>m.w*.3*(.35+.65*Math.pow(Math.sin(Math.PI*u),.6))*(sel?1+.25*Math.max(0,c):1)+.3);MESH[i].geometry.dispose();MESH[i].geometry=geo;MESH[i].material.color.set(colOf(i,sel));MESH[i].visible=(GRP==='all'||m.g===GRP)&&(LAYF==='all'||m.L===LAYF)});
+ RN.render(ASC,CAM);return d}
+function resize(){const cv=$('anat3'),w=cv.clientWidth||600,h=cv.clientHeight||480;if(RN.__w!==w||RN.__h!==h){RN.setSize(w,h,false);CAM.aspect=w/h;CAM.updateProjectionMatrix();RN.__w=w;RN.__h=h}}
+function camUpd(){CAM.position.set(TGT[0]+CRAD*Math.cos(CPH)*Math.sin(CTH),TGT[1]+CRAD*Math.sin(CPH),CRAD*Math.cos(CPH)*Math.cos(CTH));CAM.lookAt(TGT[0],TGT[1],TGT[2])}
+function readText(d){const f=v=>Math.round(v)+'°';let s='Háng gập '+f(d.flex)+', dạng '+f(d.abd)+', xoay trong '+f(d.rot)+'; gối '+f(d.knee)+'; cổ chân gập lòng '+f(d.ank)+'.';if(SEL>=0){s+=' '+(SHR>=0?'Cơ rút ngắn ':'Cơ kéo dài ')+Math.round(Math.abs(SHR)*100)+'%.'}return s}
+function syncJ(){for(const j of Object.keys(ROM)){$('j_'+j).value=BASE[j];$('jv_'+j).textContent=Math.round(BASE[j])+'°'}}
+function anatInfo(){const m=SEL>=0?MUS[SEL]:null;if(!m){$('ai').innerHTML='Nhấn một cơ trên hình để xem cơ bám vào đâu và khớp nào cử động. Kéo hình để xoay, cuộn chuột để phóng to.';return}
+ const acts=m.a.length?m.a.map(([j,amp])=>JACT[j][amp>0?0:1]).join(', '):'chưa mô phỏng chuyển động (cơ bàn chân, chỉ thể hiện vị trí bám)';
+ $('ai').innerHTML='<b>'+m.v+'</b><br><i>'+m.e+'</i><br><b>Đầu gần (bám):</b> '+m.ob+'<br><b>Đầu xa (bám):</b> '+m.ib+'<br><b>Khi co đồng tâm:</b> '+acts+'<br><small>'+(MODEA?'Co ly tâm: cơ kéo dài trong khi khớp bị kéo ngược chiều, dùng để kiểm soát chuyển động.':'Co đồng tâm: cơ rút ngắn và kéo đầu xa về phía đầu gần.')+' Khớp chỉ di chuyển trong tầm vận động (ROM) cho phép.</small>'}
+function selMus(i){EXSEL=-1;EXPOSE=null;$('exn').textContent='';SEL=i;BASE={flex:0,abd:0,rot:0,knee:0,ank:0,...(MUS[i].st||{})};syncJ();anatInfo()}
+function pickAt(e){const r=$('anat3').getBoundingClientRect();RC.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),CAM);const hits=RC.intersectObjects(MESH.filter(m=>m.visible));if(hits.length)selMus(hits[0].object.userData.i);else{SEL=-1;anatInfo()}}
+function anatLoop(ts){if(ATO===null)ATO=ts;EXPOSE=EXSEL>=0?exPose(EXS[EXSEL],RUNA?ts:MANC*EXS[EXSEL].dur):null;const c=SEL<0?0:(RUNA?(1-Math.cos(2*Math.PI*((ts-ATO)%3000)/3000))/2:MANC);resize();camUpd();const d=render(c);$('ar').textContent=readText(d);requestAnimationFrame(anatLoop)}
+function initAnat(){
+ const cv=$('anat3');
+ RN=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+ ASC=new THREE.Scene();ASC.background=new THREE.Color(0x0f1b2d);
+ CAM=new THREE.PerspectiveCamera(35,1,1,1000);
+ ASC.add(new THREE.AmbientLight(0xffffff,.55));const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(60,90,120);ASC.add(dl);
+ buildModel();RC=new THREE.Raycaster();applyPose({flex:0,abd:0,rot:0,knee:0,ank:0});NEUT=MUS.map(plOf);
+ cv.addEventListener('pointerdown',e=>{ADRG={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId)});
+ cv.addEventListener('pointermove',e=>{if(!ADRG)return;const dx=e.clientX-ADRG.x,dy=e.clientY-ADRG.y;ADRG.m+=Math.abs(dx)+Math.abs(dy);ADRG.x=e.clientX;ADRG.y=e.clientY;if(ADRG.m>4){CTH-=dx*.008;CPH=Math.max(-1.3,Math.min(1.3,CPH+dy*.008))}});
+ cv.addEventListener('pointerup',e=>{const moved=ADRG&&ADRG.m>4;ADRG=null;if(!moved)pickAt(e)});
+ cv.addEventListener('wheel',e=>{e.preventDefault();CRAD=Math.max(90,Math.min(260,CRAD+e.deltaY*.2))},{passive:false});
+ const jt=$('jt');jt.innerHTML='';
+ for(const j of Object.keys(ROM)){const row=document.createElement('div');row.className='row';const lab=document.createElement('span');lab.textContent=JLBL[j];lab.style.minWidth='190px';const inp=document.createElement('input');inp.type='range';inp.id='j_'+j;inp.min=ROM[j][0];inp.max=ROM[j][1];inp.step=1;inp.value=0;inp.style.flex='1';const v=document.createElement('span');v.id='jv_'+j;v.textContent='0°';inp.oninput=()=>{BASE[j]=+inp.value;v.textContent=inp.value+'°'};row.append(lab,inp,v);jt.append(row)}
+ const gb=$('grp');
+ GRPS.forEach(([k,t])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{GRP=k;[...$('grp').children].forEach((x,j)=>x.setAttribute('aria-pressed',GRPS[j][0]===k))};gb.append(b)});
+ [...$('grp').children].forEach((x,j)=>x.setAttribute('aria-pressed',GRPS[j][0]==='all'));
+ $('mc').onclick=()=>{MODEA=0;$('mc').setAttribute('aria-pressed',true);$('me').setAttribute('aria-pressed',false);anatInfo()};
+ $('me').onclick=()=>{MODEA=1;$('me').setAttribute('aria-pressed',true);$('mc').setAttribute('aria-pressed',false);anatInfo()};
+ $('mr').onclick=()=>{RUNA=!RUNA;$('mr').textContent=RUNA?'Tạm dừng':'Chạy'};
+ $('ac').oninput=e=>{MANC=+e.target.value/100};
+ $('bt').onclick=()=>{BONES.forEach(b=>b.visible=!b.visible);$('bt').textContent=BONES[0].visible?'Ẩn xương':'Hiện xương'};
+ $('rom').innerHTML='<small><b>Tầm vận động (ROM) dùng trong mô hình, độ:</b> háng gập 0–125 (AAOS trung bình 128 [1]); háng duỗi 0–15 (AAOS 17 [1]); háng dạng 0–45 (AAOS 33 [1]); háng khép 0–20 (AAOS 14 [1]); háng xoay trong 0–45 (AAOS 42 [1]); háng xoay ngoài 0–45 (AAOS 44 [1]); gối gập 0–140 (CDC nam 20–44 tuổi 138 [2]; Roas và Andersson 144 [3]); gối duỗi 0 (CDC 1,0 [2]); cổ chân gập mu 0–20 (CDC 13 [2]); gập lòng bàn chân 0–50 (CDC 55 [2]).<br>[1] Normative hip ROM theo AAOS, Sports Health 2020, PMC8167346. [2] CDC, Joint Range of Motion Study 2003–2006. [3] Roas và Andersson, Acta Orthop Scand 1982.<br>Hai nguồn PHCN Online và Y học Phục hồi không cung cấp số ROM hay danh sách cơ dạng chữ: PHCN Online là trình xem 3D không có nội dung chữ; Y học Phục hồi chỉ có tên nhóm cơ và ảnh chụp. Nhóm cơ trong mô hình được tổ chức theo phân nhóm của mục này (cơ mông, cơ đùi trước, cơ khép, cơ đùi sau, cơ cẳng chân, cơ bàn chân). Điểm bám và hình khối là gần đúng.</small>';
+ [['all','Cả hai lớp'],['n','Lớp nông'],['s','Lớp sâu']].forEach(([k,t])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{LAYF=k;[...$('lay').children].forEach((x,j)=>x.setAttribute('aria-pressed',['all','n','s'][j]===k))};$('lay').append(b)});
+ [...$('lay').children].forEach((x,j)=>x.setAttribute('aria-pressed',j===0));
+ $('exp').oninput=e=>{EXP=+e.target.value};
+ EXS.forEach((ex,i)=>{const b=document.createElement('button');b.textContent=ex.n;b.onclick=()=>{if(EXSEL===i){EXSEL=-1;EXPOSE=null;$('exn').textContent=''}else{SEL=-1;EXSEL=i;$('exn').innerHTML='<b>'+ex.n+'</b>: đỏ = cơ đang co theo hướng động tác; xanh = cơ đang bị kéo giãn; xám = ít tham gia. Đây là ước lượng hình học từ góc khớp, không phải đo điện cơ.';anatInfo()}};$('exb').append(b)});
+ anatInfo();requestAnimationFrame(anatLoop);
+}
+function colHead(){const bad=G===4||G===1;$('h1').textContent=G===4?'Chi đau (phải)':G===1?'Chi liệt (phải)':'Chân phải';$('h2').textContent=bad?'Chi lành (trái)':'Chân trái'}
+let SIDE=0,WS=0,GM=0,GL=0,ON=false;
+const LV=['Yếu','Teo','Liệt'],LF=[.5,.25,0],WK=new Array(11).fill(1);
+const OUT=[
+['Giảm duỗi háng khi tựa, thân nghiêng ra trước nhiều hơn để giữ thăng bằng.','Như mức yếu, cơ nhỏ đi nên mỏi nhanh khi đi lâu; khó đứng dậy từ ghế.','Gần như không duỗi háng được; đứng dậy và leo cầu thang khó, thường phải bù bằng tay vịn.'],
+['Dáng Trendelenburg nhẹ: khi tựa một chân, chậu bên đối diện hạ xuống [1].','Trendelenburg rõ hơn; thân nghiêng về bên yếu để bù, bước ngắn lại.','Chậu hạ mạnh mỗi bước; thân lắc và dễ mất thăng bằng khi đứng một chân.'],
+['Nhấc chân ở đầu thì đu đưa chậm hơn, bước ngắn hơn ở bên đó.','Nhấc chân yếu, dễ vướng khi đi; phải nâng háng nhiều hơn.','Không tự nhấc chân được; phải quét vòng hoặc kéo chân để bước.'],
+['Gối gập nhẹ khi nhận tải, đi như hơi khuỵu gối.','Gối gập rõ khi tựa, mất kiểm soát khi xuống cầu thang.','Gối không giữ được khi chịu tải, dễ khuỵu gối và té.'],
+['Gối duỗi nhanh hơn cuối thì đu đưa, bước hơi dài.','Không hãm được cẳng chân, chân đập mạnh xuống khi chạm đất.','Gối duỗi cứng, khó hãm cẳng chân; khi chạy tăng nguy cơ chấn thương cơ.'],
+['Mũi bàn chân hạ chậm sau chạm gót, bước cao hơn một chút.','Bàn chân rũ rõ khi đu đưa, dễ vấp, bước cao [1].','Bàn chân rũ hoàn toàn; phải quét vòng hoặc nâng háng để tránh vấp, nguy cơ té cao [1].'],
+['Đẩy tới yếu hơn khi nhấc gót, bước ngắn lại.','Đẩy tới kém rõ, đi chậm và bước ngắn.','Gần như mất đẩy tới; cần gậy hoặc người đỡ để đi.'],
+['Thân dao động nhiều hơn khi đi.','Thân cúi về trước, mỏi lưng khi đi lâu.','Thân không giữ thẳng được, cần vịn để đứng vững.'],
+['Thân rung nhẹ, ổn định đốt sống kém.','Đau thắt lưng khi đi lâu, thân cúi nhiều.','Thân lắc rõ, khó đứng vững; tăng nguy cơ đau thắt lưng.'],
+['Vòm bàn chân thấp hơn khi tựa, mỏi bàn chân.','Đẩy tới kém hơn, bàn chân dễ đau khi đi lâu.','Vòm sập nhiều hơn khi tựa, đau bàn chân khi đi.'],
+['Phần trước bàn chân kém cứng, ảnh hưởng nhỏ đến dáng đi chung [3].','Nhấc ngón kém ổn định, đẩy tới giảm nhẹ.','Khó giữ bàn chân cứng khi nhấc; ảnh hưởng nhẹ đến dáng đi chung.']];
+function ap(i,side,ph){return act(i,ph)*((side===WS||i>=7)?WK[i]:1)}
+function gameTrunk(){const w=i=>1-WK[i],st=WS===0?T<60:T>=50;return{l:10*w(7)+12*w(8),z:(WS===0?1:-1)*16*w(1)*(st?1:0)+6*w(8)*Math.sin(T*.3)}}
+function dev(){let s=0,c=0;const sv=WK.slice(),T0=T;for(let t=0;t<100;t+=4){T=t;const gtr=gameTrunk();s+=3*Math.abs(gtr.z)+Math.abs(gtr.l);c++;const on=leg(WS,t);WK.fill(1);const off=leg(WS,t);WK.splice(0,11,...sv);
+ for(const [u,v] of [[on.K,off.K],[on.A,off.A],[on.heel,off.heel],[on.toe,off.toe]]){s+=Math.hypot(u[0]-v[0],u[1]-v[1]);c++}}
+ T=T0;return Math.round(s/c*3)}
+function gameRender(){if(!ON){$('gx').innerHTML='Chưa làm yếu cơ nào. Chọn một cơ, một bên và một mức để xem dáng đi thay đổi thế nào.';return}
+ const sv=dev(),lv=sv<15?'nhẹ':sv<35?'vừa':'nặng';
+ $('gx').innerHTML='<b>'+M[GM][0]+' · '+LV[GL]+' · '+(WS===0?'chân phải':'chân trái')+'</b><br>'+OUT[GM][GL]+'<br><small>Mức lệch quỹ đạo chân so với dáng bình thường: '+Math.min(100,sv)+'/100, mức '+lv+'. Chỉ so sánh tương đối trong mô hình. Các kết cục là diễn giải minh họa, không phải chẩn đoán.</small>'}
+function gameApply(){ON=true;WK.fill(1);WK[GM]=LF[GL];[...$('gl').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===GL));gameRender()}
+function initGame(){M.forEach((m,i)=>{const o=document.createElement('option');o.value=i;o.textContent=m[0];$('gm').append(o)});
+ LV.forEach((l,i)=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{GL=i;gameApply()};$('gl').append(b)});
+ $('gm').onchange=e=>{GM=+e.target.value;pick(GM);if(ON)gameApply()};
+ $('gs').onchange=e=>{WS=+e.target.value;if(ON)gameApply()};
+ $('gres').onclick=()=>{ON=false;WK.fill(1);gameRender()};gameRender()}
+function setG(g){G=g;colHead();cur=-1;$('gd').innerHTML='<b>'+GD[g][0]+'</b><br>'+GD[g][1];[...$('gr').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===g))}
+let cur=-1;
+function ui(){const i=(R?PR:PH).findIndex(p=>T<p[3]);if(i!==cur){cur=i;$('pn').textContent=(R?PR:PH)[i][1]+' ('+(R?PR:PH)[i][2]+'–'+(R?PR:PH)[i][3]+'%)';$('pd').textContent=(R?PR:PH)[i][4];[...$('ph').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))}
+$('t').value=T;$('ang').textContent=`Háng ${Math.round(ang('h',T))}°, gối gấp ${Math.round(ang('k',T))}°, cổ chân ${Math.round(ang('a',T))}° (dương là gấp háng, gập mu)`;
+const rp=leg(0,T).t,lp=(T+50)%100;M.forEach((m,j)=>{const b=$('mus').children[j];MV[j][0].textContent=Math.round(ap(j,0,rp)*100)+'%';MV[j][1].textContent=Math.round(ap(j,1,lp)*100)+'%';b.setAttribute('aria-pressed',sel===j)})}
+const pick=i=>{sel=i;$('info').innerHTML='<b>'+M[i][0]+'</b><br>'+M[i][2]+'<br><small>Hoạt động chính khi '+(R?'chạy':'đi')+': '+M[i][R?3:1].map(r=>r[0]+'–'+r[1]+'%').join(', ')+' chu kỳ.</small>'};
+const stop=()=>{run=false;$('play').textContent='Chạy'};
+const MV=[];M.forEach((m,i)=>{const b=document.createElement('button');const n1=document.createElement('span'),v1=document.createElement('span'),v2=document.createElement('span');n1.textContent=m[0];b.append(n1,v1,v2);b.onclick=()=>pick(i);$('mus').append(b);MV.push([v1,v2])});
+function mode(v){R=v;cur=-1;T=0;$('ph').textContent='';(R?PR:PH).forEach(p=>{const b=document.createElement('button');b.textContent=p[0];b.title=p[1];b.style.flex=p[3]-p[2]+' 1 0';b.onclick=()=>{stop();T=(p[2]+p[3])/2};$('ph').append(b)});document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='1')===R));if(sel>=0)pick(sel)}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>mode(b.dataset.m==='1'));
+$('play').onclick=()=>{run=!run;$('play').textContent=run?'Tạm dừng':'Chạy'};if(!run)stop();
+$('t').oninput=e=>{stop();T=+e.target.value};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>yaw=+b.dataset.v);
+let dx=null,moved=0;
+c.onpointerdown=e=>{dx=e.clientX;moved=0;c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(dx===null)return;yaw+=(e.clientX-dx)*.01;moved+=Math.abs(e.clientX-dx);dx=e.clientX};
+c.onpointerup=e=>{dx=null;if(moved>6)return;const r=c.getBoundingClientRect(),X=(e.clientX-r.left)*1400/r.width,Y=(e.clientY-r.top)*1040/r.height;for(let i=hits.length-1;i>=0;i--)if(x.isPointInPath(hits[i][0],X,Y))return pick(hits[i][1])};
+c.onpointercancel=()=>dx=null;
+function loop(n){if(run)T=(T+Math.min(50,n-last)*+$('sp').value*(G===2?1.25:1)/(R?7:10.5))%100;last=n;draw();ui();requestAnimationFrame(loop)}
+GN.forEach((g,i)=>{const b=document.createElement('button');b.textContent=g;b.onclick=()=>setG(i);$('gr').append(b)});initGame();initAnat();initAid();setG(0);mode(false);requestAnimationFrame(loop);
+</script></body></html>
